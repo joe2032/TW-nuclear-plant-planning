@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Taiwan Nuclear Power Plants Planning</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 2rem;
+            background-color: #f3f4f6;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 2rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        h1 {
+            color: #1f2937;
+            margin-bottom: 1rem;
+        }
+        .loading {
+            text-align: center;
+            padding: 2rem;
+            color: #6b7280;
+        }
+        .error {
+            color: #dc2626;
+            padding: 1rem;
+            background: #fee2e2;
+            border-radius: 0.5rem;
+            margin: 1rem 0;
+        }
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin: 1rem 0;
+        }
+        .stat-card {
+            background: #f3f4f6;
+            padding: 1rem;
+            border-radius: 0.5rem;
+        }
+        .stat-card h3 {
+            margin: 0;
+            font-size: 0.875rem;
+            color: #6b7280;
+        }
+        .stat-card p {
+            margin: 0.5rem 0 0;
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: #111827;
+        }
+        #map {
+            height: 600px;
+            width: 100%;
+            margin-top: 2rem;
+            border-radius: 0.5rem;
+        }
+        .toggle-container {
+            margin-top: 1rem;
+            text-align: center;
+        }
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 60px;
+            height: 34px;
+        }
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #ccc;
+            transition: .4s;
+            border-radius: 34px;
+        }
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 26px;
+            width: 26px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+        input:checked + .slider {
+            background-color: #2196F3;
+        }
+        input:checked + .slider:before {
+            transform: translateX(26px);
+        }
+        .button-container {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 1000;
+            display: flex;
+            gap: 10px;
+        }
+        .control-button {
+            padding: 10px 20px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s;
+        }
+        .control-button:hover {
+            background: #45a049;
+        }
+        .info-popup {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 2000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .info-content {
+            background: white;
+            padding: 2rem;
+            border-radius: 8px;
+            max-width: 600px;
+            max-height: 80vh;
+            overflow-y: auto;
+            margin: 2rem;
+        }
+        .info-content h2 {
+            color: #1f2937;
+            margin-top: 0;
+        }
+        .info-content h3 {
+            color: #374151;
+            margin-top: 1.5rem;
+        }
+        .info-content ul {
+            padding-left: 1.5rem;
+        }
+        .info-content li {
+            margin: 0.5rem 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>New Nuclear Power Plants Planning</h1>
+        <div class="button-container" style="position: static; margin: 20px 0;">
+            <button class="control-button" onclick="setCirclesPosition('A')">[A] General</button>
+            <button class="control-button" onclick="setCirclesPosition('B')">[B] Pure math</button>
+            <button class="control-button" onclick="setCirclesPosition('C')">[C] Zero</button>
+            <button class="control-button" style="background: #2196F3;" onclick="showInfo()">ℹ️ Info</button>
+        </div>
+        <div id="info-popup" class="info-popup" style="display: none;">
+            <div class="info-content">
+                <h2>Nuclear Power Plant Planning in Taiwan</h2>
+                <p>This visualization tool helps analyze potential locations for new nuclear power plants in Taiwan, considering population distribution and safety zones.</p>
+                
+                <h3>Safety Zones</h3>
+                <ul>
+                    <li><strong>30km Zone (Red):</strong> Primary evacuation zone in case of a nuclear incident</li>
+                    <li><strong>80km Zone (Light Red):</strong> Extended monitoring and preparation zone</li>
+                    <li><strong>5km Zone (Blue):</strong> Immediate impact zone for small modular reactors</li>
+                </ul>
+
+                <h3>Planning Strategies</h3>
+                <ul>
+                    <li><strong>General (A):</strong> Balanced approach considering existing infrastructure</li>
+                    <li><strong>Pure Math (B):</strong> Mathematical optimization for minimal population impact</li>
+                    <li><strong>Zero (C):</strong> Focus on areas with minimal population density</li>
+                </ul>
+
+                <h3>Population Data</h3>
+                <p>The heatmap shows population density across Taiwan, with:</p>
+                <ul>
+                    <li>Blue: Low population density</li>
+                    <li>Yellow/Orange: Medium population density</li>
+                    <li>Red: High population density</li>
+                </ul>
+
+                <button class="control-button" style="background: #666;" onclick="hideInfo()">Close</button>
+            </div>
+        </div>
+        <div id="loading" class="loading">Loading population data...</div>
+        <div id="error" class="error" style="display: none;"></div>
+        
+        <div id="stats" class="stats" style="display: none;">
+            <div class="stat-card">
+                <h3>Total Population</h3>
+                <p id="total-population">-</p>
+            </div>
+            <div class="stat-card">
+                <h3>Plan A - 30km Population</h3>
+                <p id="population-30km">-</p>
+            </div>
+            <div class="stat-card">
+                <h3>Plan A - 80km Population</h3>
+                <p id="population-80km">-</p>
+            </div>
+            <div class="stat-card">
+                <h3>Plan B Population (5km)</h3>
+                <p id="population-plan-b">-</p>
+            </div>
+        </div>
+
+        <div class="toggle-container">
+            <label class="toggle-switch">
+                <input type="checkbox" id="heatmap-toggle">
+                <span class="slider"></span>
+            </label>
+            <span>Toggle Heatmap</span>
+        </div>
+
+        <div id="map"></div>
+    </div>
+
+    <script>
+        // --- Global Variables ---
+        let map = null;
+        let plantManager = null;
+        let values = null;
+        let metadata = null;
+        let heatmap = null;
+
+        // --- Styles ---
+        const STYLE_30KM = { color: 'red', fillColor: '#ff0000', fillOpacity: 0.5 };
+        const STYLE_80KM = { color: 'red', fillColor: '#ffcccc', fillOpacity: 0.5 };
+        const STYLE_5KM  = { color: 'blue', fillColor: '#0000ff', fillOpacity: 0.3 };
+
+        // --- Generic Circle ---
+        class Circle {
+            constructor(id, center, radius, style) {
+                this.id = id;
+                this.center = center;
+                this.radius = radius;
+                this.style = style;
+                this.circle = null;
+            }
+            create(map) {
+                this.circle = L.circle(this.center, {
+                    radius: this.radius,
+                    ...this.style,
+                    weight: 1
+                }).addTo(map);
+                return this;
+            }
+            setPosition(latLng) {
+                this.center = latLng;
+                this.circle.setLatLng(latLng);
+            }
+            getPosition() {
+                return this.center;
+            }
+            setVisible(visible) {
+                this.circle.setStyle({ fillOpacity: visible ? this.style.fillOpacity : 0 });
+            }
+            isPointInside(point) {
+                return L.latLng(point).distanceTo(L.latLng(this.center)) <= this.radius;
+            }
+        }
+
+        // --- APlant: 30km+80km ---
+        class APlant {
+            constructor(id, center) {
+                this.id = id;
+                this.center = center;
+                this.circles = [
+                    new Circle(id, center, 30000, STYLE_30KM),
+                    new Circle(id, center, 80000, STYLE_80KM)
+                ];
+                this.marker = null;
+            }
+            create(map, markerIcon) {
+                // Create circles first
+                this.circles.forEach(c => c.create(map));
+                
+                // Create and configure marker with proper options
+                this.marker = L.marker(this.center, {
+                    draggable: true,
+                    icon: markerIcon,
+                    zIndexOffset: 1000
+                }).addTo(map);
+
+                // Add drag event with proper event handling
+                this.marker.on('dragstart', () => {
+                    this.marker.setZIndexOffset(2000); // Bring to front while dragging
+                });
+
+                this.marker.on('drag', (event) => {
+                    const newCenter = event.target.getLatLng();
+                    this.setPosition(newCenter);
+                });
+
+                this.marker.on('dragend', () => {
+                    this.marker.setZIndexOffset(1000);
+                    updatePopulationStats();
+                });
+
+                // Ensure marker stays draggable
+                this.marker.on('mouseover', () => {
+                    this.marker.setZIndexOffset(1500);
+                });
+
+                this.marker.on('mouseout', () => {
+                    if (!this.marker.dragging) {
+                        this.marker.setZIndexOffset(1000);
+                    }
+                });
+
+                return this;
+            }
+            setPosition(latLng) {
+                this.center = latLng;
+                this.circles.forEach(c => c.setPosition(latLng));
+                if (this.marker) {
+                    this.marker.setLatLng(latLng);
+                    // Ensure marker stays draggable after position update
+                    this.marker.dragging.enable();
+                }
+            }
+            getPosition() {
+                return this.center;
+            }
+            setVisible(visible) {
+                this.circles.forEach(c => c.setVisible(visible));
+                if (this.marker) {
+                    this.marker.setOpacity(visible ? 1 : 0);
+                    if (visible) {
+                        this.marker.dragging.enable();
+                    }
+                }
+            }
+            isPointInside(point) {
+                return this.circles.some(c => c.isPointInside(point));
+            }
+        }
+
+        // --- BPlant: 5km ---
+        class BPlant {
+            constructor(id, center) {
+                this.id = id;
+                this.center = center;
+                this.circle = new Circle(id, center, 5000, STYLE_5KM);
+                this.marker = null;
+            }
+            create(map, markerIcon) {
+                // Create circle first
+                this.circle.create(map);
+                
+                // Create and configure marker with proper options
+                this.marker = L.marker(this.center, {
+                    draggable: true,
+                    icon: markerIcon,
+                    zIndexOffset: 1000
+                }).addTo(map);
+
+                // Add drag event with proper event handling
+                this.marker.on('dragstart', () => {
+                    this.marker.setZIndexOffset(2000); // Bring to front while dragging
+                });
+
+                this.marker.on('drag', (event) => {
+                    const newCenter = event.target.getLatLng();
+                    this.setPosition(newCenter);
+                });
+
+                this.marker.on('dragend', () => {
+                    this.marker.setZIndexOffset(1000);
+                    updatePopulationStats();
+                });
+
+                // Ensure marker stays draggable
+                this.marker.on('mouseover', () => {
+                    this.marker.setZIndexOffset(1500);
+                });
+
+                this.marker.on('mouseout', () => {
+                    if (!this.marker.dragging) {
+                        this.marker.setZIndexOffset(1000);
+                    }
+                });
+
+                return this;
+            }
+            setPosition(latLng) {
+                this.center = latLng;
+                this.circle.setPosition(latLng);
+                if (this.marker) {
+                    this.marker.setLatLng(latLng);
+                    // Ensure marker stays draggable after position update
+                    this.marker.dragging.enable();
+                }
+            }
+            getPosition() {
+                return this.center;
+            }
+            setVisible(visible) {
+                this.circle.setVisible(visible);
+                if (this.marker) {
+                    this.marker.setOpacity(visible ? 1 : 0);
+                    if (visible) {
+                        this.marker.dragging.enable();
+                    }
+                }
+            }
+            isPointInside(point) {
+                return this.circle.isPointInside(point);
+            }
+        }
+
+        // --- Plant Manager ---
+        class PlantManager {
+            constructor() {
+                this.aPlants = [];
+                this.bPlants = [];
+            }
+            createPlants(map) {
+                // Example initial positions
+                const aCenters = [
+                    [25.2897, 121.5942],
+                    [25.2111, 121.6625],
+                    [21.9583, 120.7536],
+                    [25.0192, 121.9175]
+                ];
+                const bCenters = [
+                    [21.5, 122.5],
+                    [21.5, 123.0],
+                    [21.0, 122.5],
+                    [21.0, 123.0]
+                ];
+                for (let i = 0; i < 4; i++) {
+                    this.aPlants.push(new APlant(`${i+5}A`, aCenters[i]).create(map, createLetterIcon(`${i+5}A`)));
+                    this.bPlants.push(new BPlant(`${i+5}B`, bCenters[i]).create(map, createNumberedIcon(`${i+5}B`)));
+                }
+            }
+            setPositions(option) {
+                const aCenters = [
+                    [25.2897, 121.5942],
+                    [25.2111, 121.6625],
+                    [21.9583, 120.7536],
+                    [25.0192, 121.9175]
+                ];
+                const bCenters = [
+                    [21.5, 122.5],
+                    [21.5, 123.0],
+                    [21.0, 122.5],
+                    [21.0, 123.0]
+                ];
+                const offset = 0.1;
+                switch(option) {
+                    case 'A':
+                        this.aPlants.forEach((plant, i) => plant.setPosition(aCenters[i]));
+                        this.bPlants.forEach((plant, i) => plant.setPosition(bCenters[i]));
+                        break;
+                    case 'B':
+                        this.aPlants.forEach((plant, i) => plant.setPosition(bCenters[i]));
+                        this.bPlants.forEach((plant, i) => plant.setPosition(aCenters[i]));
+                        break;
+                    case 'C':
+                        this.aPlants.forEach((plant, i) => {
+                            const [lat, lng] = bCenters[i];
+                            plant.setPosition([lat + (i % 2 ? offset : 0), lng + (i > 1 ? offset : 0)]);
+                        });
+                        this.bPlants.forEach((plant, i) => {
+                            const [lat, lng] = bCenters[i];
+                            plant.setPosition([lat - (i % 2 ? offset : 0), lng - (i > 1 ? offset : 0)]);
+                        });
+                        break;
+                }
+            }
+            getAllCirclesWithType() {
+                // Returns array of {type, circle}
+                const arr = [];
+                
+                // Debug: Log plant counts
+                console.log('Plant counts:', {
+                    aPlants: this.aPlants.length,
+                    bPlants: this.bPlants.length
+                });
+
+                // Add A plant circles (30km and 80km)
+                this.aPlants.forEach(plant => {
+                    arr.push({type: 'inner', circle: plant.circles[0]});
+                    arr.push({type: 'outer', circle: plant.circles[1]});
+                });
+
+                // Add B plant circles (5km)
+                this.bPlants.forEach(plant => {
+                    arr.push({type: 'small', circle: plant.circle});
+                });
+
+                // Debug: Log all circles
+                console.log('Circles by type:', {
+                    inner: arr.filter(c => c.type === 'inner').length,
+                    outer: arr.filter(c => c.type === 'outer').length,
+                    small: arr.filter(c => c.type === 'small').length
+                });
+
+                return arr;
+            }
+        }
+
+        // --- Population Calculation ---
+        function updatePopulationStats() {
+            // Check if stats elements exist
+            const totalPopulationEl = document.getElementById('total-population');
+            const population30kmEl = document.getElementById('population-30km');
+            const population80kmEl = document.getElementById('population-80km');
+            const planBEl = document.getElementById('population-plan-b');
+            
+            if (!totalPopulationEl || !population30kmEl || !population80kmEl || !planBEl) {
+                console.warn('Stats elements not found, skipping update');
+                return;
+            }
+
+            if (!values || !metadata) {
+                console.warn('Population data not loaded yet');
+                return;
+            }
+
+            let population30km = 0, population80km = 0, planBPopulation = 0;
+            const countedCells30km = new Set();
+            const countedCells80km = new Set();
+            const countedCellsPlanB = new Set();
+            const allCircles = plantManager.getAllCirclesWithType();
+
+            // Debug: Log all circles
+            console.log('All circles:', allCircles.map(c => ({
+                type: c.type,
+                center: c.circle.getPosition(),
+                radius: c.circle.radius
+            })));
+            
+            // Calculate total population
+            let totalPopulation = 0;
+            for (let row of values) {
+                for (let val of row) {
+                    if (val > 0) {
+                        totalPopulation += val;
+                    }
+                }
+            }
+
+            // Debug: Track cells in 5km circles
+            let cellsIn5km = 0;
+            let totalCellsChecked = 0;
+
+            for (let y = 0; y < values.length; y++) {
+                for (let x = 0; x < values[y].length; x++) {
+                    const lat = metadata.bounds.max_lat + (y * metadata.resolution.lat);
+                    const lng = metadata.bounds.min_lon + (x * metadata.resolution.lon) + 0.7;
+                    const cellKey = `${y},${x}`;
+                    const cellPopulation = values[y][x];
+                    if (cellPopulation <= 0) continue;
+
+                    totalCellsChecked++;
+                    let in30km = false;
+                    let in80km = false;
+                    let inPlanB = false;
+
+                    for (const {type, circle} of allCircles) {
+                        if (circle.isPointInside([lat, lng])) {
+                            if (type === 'inner') in30km = true;
+                            if (type === 'outer') in80km = true;
+                            if (type === 'small') {
+                                inPlanB = true;
+                                cellsIn5km++;
+                                // Debug: Log first few cells in 5km circles
+                                if (cellsIn5km <= 5) {
+                                    console.log('Cell in 5km:', {
+                                        lat, lng,
+                                        population: cellPopulation,
+                                        circleCenter: circle.getPosition(),
+                                        distance: L.latLng([lat, lng]).distanceTo(L.latLng(circle.getPosition()))
+                                    });
+                                }
+                            }
+                        }
+                    }
+
+                    if (in30km && !countedCells30km.has(cellKey)) {
+                        population30km += cellPopulation;
+                        countedCells30km.add(cellKey);
+                    }
+                    if (in80km && !countedCells80km.has(cellKey)) {
+                        population80km += cellPopulation;
+                        countedCells80km.add(cellKey);
+                    }
+                    if (inPlanB && !countedCellsPlanB.has(cellKey)) {
+                        planBPopulation += cellPopulation;
+                        countedCellsPlanB.add(cellKey);
+                    }
+                }
+            }
+
+            // Debug: Log population stats
+            console.log('Population Stats:', {
+                totalPopulation,
+                population30km,
+                population80km,
+                planBPopulation,
+                cellsIn5km,
+                totalCellsChecked,
+                countedCellsPlanB: countedCellsPlanB.size
+            });
+
+            // Update the stats display
+            totalPopulationEl.textContent = Math.round(totalPopulation).toLocaleString() + ' people';
+            population30kmEl.textContent = Math.round(population30km).toLocaleString() + ' people';
+            population80kmEl.textContent = Math.round(population80km).toLocaleString() + ' people';
+            planBEl.textContent = Math.round(planBPopulation).toLocaleString() + ' people';
+        }
+
+        // --- Map Initialization ---
+        async function initializeMap() {
+            try {
+                // Clean up existing map if it exists
+                if (map) {
+                    map.remove();
+                    map = null;
+                }
+
+                // Load JSON data
+                const response = await fetch('web/data/ghsl/taiwan_population_2d.json');
+                if (!response.ok) throw new Error('Failed to load JSON data');
+                const json = await response.json();
+                metadata = json.metadata;
+                values = json.values;
+
+                // Initialize map with proper options
+                map = L.map('map', {
+                    center: [23.6, 120.65],
+                    zoom: 7,
+                    dragging: true,
+                    zoomControl: true,
+                    scrollWheelZoom: true,
+                    doubleClickZoom: true,
+                    touchZoom: true
+                });
+
+                // Add base tile layer
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                    maxZoom: 19
+                }).addTo(map);
+
+                // Create plant manager and initialize plants
+                plantManager = new PlantManager();
+                plantManager.createPlants(map);
+
+                // Create heatmap data
+                const normalizationValue = 500;
+                const heatmapData = [];
+                for (let y = 0; y < values.length; y++) {
+                    for (let x = 0; x < values[y].length; x++) {
+                        const lat = metadata.bounds.max_lat + (y * metadata.resolution.lat);
+                        const lng = metadata.bounds.min_lon + (x * metadata.resolution.lon) + 0.7;
+                        if (values[y][x] > 0) {
+                            let v = values[y][x] / normalizationValue;
+                            if (v > 1) v = 1;
+                            heatmapData.push([lat, lng, v]);
+                        }
+                    }
+                }
+
+                // Add heatmap with adjusted settings
+                heatmap = L.heatLayer(heatmapData, {
+                    radius: 25,
+                    blur: 20,
+                    max: 1,
+                    gradient: {
+                        0.0: 'blue',
+                        0.2: 'lime',
+                        0.4: 'yellow',
+                        0.6: 'orange',
+                        0.8: 'red',
+                        1.0: '#ff0000'
+                    }
+                }).addTo(map);
+
+                // Toggle heatmap visibility
+                const heatmapToggle = document.getElementById('heatmap-toggle');
+                if (heatmapToggle) {
+                    heatmapToggle.checked = true;
+                    heatmapToggle.addEventListener('change', function() {
+                        if (this.checked) {
+                            map.addLayer(heatmap);
+                        } else {
+                            map.removeLayer(heatmap);
+                        }
+                    });
+                }
+
+                // Add nuclear power plant markers with proper options
+                const plants = [
+                    { name: '5A: Chinshan', lat: 25.2897, lng: 121.5942 },
+                    { name: '6A: Kuosheng', lat: 25.2111, lng: 121.6625 },
+                    { name: '7A: Maanshan', lat: 21.9583, lng: 120.7536 },
+                    { name: '8A: Lungmen (not operated)', lat: 25.0192, lng: 121.9175 }
+                ];
+
+                plants.forEach((plant, index) => {
+                    const marker = L.marker([plant.lat, plant.lng], {
+                        title: plant.name,
+                        icon: createNumberedIcon(index + 1),
+                        zIndexOffset: -1000,
+                        draggable: false // These are reference markers, not draggable
+                    }).addTo(map);
+                    
+                    marker.bindPopup(`<b>${plant.name}</b><br>Lat: ${plant.lat}<br>Lng: ${plant.lng}`);
+                });
+
+                // Show stats
+                const loadingEl = document.getElementById('loading');
+                const statsEl = document.getElementById('stats');
+                if (loadingEl) loadingEl.style.display = 'none';
+                if (statsEl) statsEl.style.display = 'grid';
+
+                // Initial population calculation
+                updatePopulationStats();
+
+                // Ensure map is properly initialized
+                map.invalidateSize();
+
+            } catch (error) {
+                console.error('Error loading data:', error);
+                const loadingEl = document.getElementById('loading');
+                const errorEl = document.getElementById('error');
+                if (loadingEl) loadingEl.style.display = 'none';
+                if (errorEl) {
+                    errorEl.style.display = 'block';
+                    errorEl.textContent = 'Error loading population data: ' + error.message;
+                }
+            }
+        }
+
+        // --- Icon Creation Functions ---
+        function createNumberedIcon(number) {
+            return L.icon({
+                iconUrl: `data:image/svg+xml;utf8,<svg width="24" height="24" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="12" cy="12" r="10" fill="white" stroke="black" stroke-width="2"/>
+                    <text x="12" y="16" font-family="Arial" font-size="8" text-anchor="middle" fill="black">${number}</text>
+                </svg>`,
+                iconSize: [24, 24],
+                iconAnchor: [12, 12],
+                popupAnchor: [0, -12]
+            });
+        }
+
+        function createLetterIcon(letter) {
+            return L.icon({
+                iconUrl: `data:image/svg+xml;utf8,<svg width="24" height="24" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="12" cy="12" r="10" fill="white" stroke="blue" stroke-width="2"/>
+                    <text x="12" y="16" font-family="Arial" font-size="8" text-anchor="middle" fill="blue">${letter}</text>
+                </svg>`,
+                iconSize: [24, 24],
+                iconAnchor: [12, 12],
+                popupAnchor: [0, -12]
+            });
+        }
+
+        // --- Event Handlers ---
+        window.setCirclesPosition = function(option) {
+            console.log('Button clicked:', option);
+            try {
+                if (!plantManager) {
+                    console.warn('Plant manager not initialized yet');
+                    return;
+                }
+                plantManager.setPositions(option);
+                setTimeout(updatePopulationStats, 100);
+            } catch (error) {
+                console.error('Error in setCirclesPosition:', error);
+            }
+        };
+
+        // --- Initialization ---
+        document.addEventListener('DOMContentLoaded', function() {
+            // Show loading state
+            const loadingEl = document.getElementById('loading');
+            const errorEl = document.getElementById('error');
+            const statsEl = document.getElementById('stats');
+            
+            if (loadingEl) loadingEl.style.display = 'block';
+            if (errorEl) errorEl.style.display = 'none';
+            if (statsEl) statsEl.style.display = 'none';
+
+            // Start loading data
+            initializeMap();
+        });
+
+        function showInfo() {
+            document.getElementById('info-popup').style.display = 'flex';
+        }
+        function hideInfo() {
+            document.getElementById('info-popup').style.display = 'none';
+        }
+    </script>
+</body>
+</html> 
